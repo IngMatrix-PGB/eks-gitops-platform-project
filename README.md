@@ -247,7 +247,7 @@ tested offline and against a local emulator only.
 | 6.4b | The authorized session: apply, prove EKS Pod Identity and hub-to-spoke registration, destroy, record the bill | Not started |
 | 7a | Consistency pass: statuses aligned, Definition-of-Done scorecard in the TAD, this README's "What this demonstrates" and quick start, `check-docs-consistency` | Implemented |
 | 7b | Four draw.io diagrams derived from the TAD (topology, delivery, secrets and identity, reference application), source and SVG committed; `make diagrams` exports, `check-diagrams` compares each export with its source | Implemented |
-| 7c | DOCX export of the TAD with pandoc (`make docs-docx`, checked after building) and a guarded GitHub Release with the DOCX and SVGs (`make docs-release`) | Implemented; `docs-v0.40.0` published |
+| 7c | DOCX export of the TAD with pandoc (`make docs-docx`, checked after building) and a guarded GitHub Release with the DOCX and SVGs (`make docs-release`) | Implemented; one release per TAD version, `docs-v<version>` |
 | 7d | Fresh lab rebuild following only this README: destroyed, rebuilt in a fresh clone, every Application Healthy; the gaps it found are fixed in "Quick start" | Implemented |
 
 Full detail and ordering live in the TAD's

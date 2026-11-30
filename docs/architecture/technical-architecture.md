@@ -5,7 +5,7 @@
 | Field | Value |
 |---|---|
 | Document | eks-gitops-platform-project Technical Architecture |
-| Version | 0.52.0 |
+| Version | 0.52.1 |
 | Status | Implementation in progress |
 | Phase | Phases 0–3 and 5 complete (Phase 3 as offline-tested code, never applied); Phase 4 complete (4a–4c runtime-tested; 4d offline-tested; 4e decided, docs only; 4f one AppProject per environment, runtime-tested; 4g the root Application's own AppProject and a locked `default`); Phase 6.1–6.3 implemented and runtime-tested on `lab-multicluster`; Phase 6.4a implemented (offline-tested); Phase 6.4b blocked on a sandbox AWS account; Phase 7 implemented (7a–7d) |
 | Last updated | 2026-11-30 |
@@ -378,7 +378,9 @@ does not match the cluster fails closed):
   Pod Security `restricted`). The hub has no such Secret, so nothing is
   generated for it; an unlabelled Secret or one labelled `qa` generates
   nothing.
-- **AppProject:** under this profile it allows only
+- **AppProject:** (as delivered in 2.7.4; since Phase 4f it is one
+  project per environment with one destination each, ADR-0026) under
+  this profile it allows only
   `spoke-dev/dev`, `spoke-uat/uat`, `spoke-prod/prod`, no
   server-addressed destination, and an empty
   `clusterResourceWhitelist` — not even a hand-made Application in the
@@ -872,7 +874,7 @@ Implementation Status" below.
 |---|---|---|---|---|
 | R-01 | The (cluster, namespace, `ServiceAccount`) Pod Identity contract is untested against real EKS | High | Shape-test in `kind`; positive/negative test against a temporary, authorized EKS cluster (ADR-0004) | Open |
 | R-02 | Any cluster's ESO controller identity could be over-privileged, making that cluster's namespace-scoped `SecretStore`s a nominal boundary only — evaluated per cluster and per tenant | High | Per-cluster, per-namespace/tenant assumable roles; IAM least privilege; no ESO identity shared across clusters (ADR-0002, ADR-0004) | Open |
-| R-03 | A compromised Argo CD controller or admin-level cluster credential can mutate a cluster regardless of branch protection | High | `AppProject`, Argo CD RBAC, least-privilege cluster credentials (ADR-0003) | Open |
+| R-03 | A compromised Argo CD controller or admin-level cluster credential can mutate a cluster regardless of branch protection | High | `AppProject`, Argo CD RBAC, least-privilege cluster credentials (ADR-0003). Implemented since Phase 4f/4g: one AppProject per environment with one destination each (ADR-0026); the root Application in its own project, limited to this repository, the hub's `argocd` namespace and the two kinds it renders; `default` allows nothing (ADR-0027); Argo CD RBAC by group with no default role (ADR-0025). These bound what an Application or a human can do; they do not bound the controller itself, which holds every spoke's credential (R-11) | Open — reduced by 4f/4g |
 | R-04 | Bootstrap cycle between Argo CD, the `management`-cluster ESO instance, and the OIDC client secret | Medium | Documented ordering (ADR-0005). Phase 4e (ADR-0025): the EKS Argo CD capability has no OIDC client secret; for the self-managed fallback, the operator seeds the value with `put-secret-value`, never through Terraform state, and ESO reconciles it while Argo CD runs on its local admin | Closed as a design (Phase 4e); verified on the first AWS deployment |
 | R-05 | Remote cluster access/credentials for Argo CD | Medium | Designed and proven locally in Phase 2.7.3: one namespace-scoped ServiceAccount per spoke, no ClusterRole, 24 h rotating token, cache limited by `resource.inclusions`. EKS counterpart as code in Phase 3.4.4a: the hub's Argo CD role (Pod Identity) may only assume the three spoke `argocd-manager` roles; each spoke maps its role through a STANDARD access entry with no EKS access policy to a Kubernetes group bound to the same namespaced Role (`platform/spoke-access/role.yaml`, shared with the lab and checked against the AppProject) | Mitigated locally; closed as code for EKS (real behavior verified in Phase 6.4) |
 | R-06 | `main` had no server-side branch protection — the PR-gate design was enforced by process only | High (if a mutating change happened today) | Ruleset `main` applied 2026-11-17 (ADR-0020): PR required, four strict required checks pinned to GitHub Actions, no force push or deletion, no bypass actor; a direct push and a force push were rejected (GH013) | Closed |
@@ -1013,7 +1015,7 @@ No capability above `NOT IMPLEMENTED`/`PROPOSED`/`UNKNOWN` is claimed as
         - `gitops/bootstrap`: aws-eks shares the clusters-generator branch with local-multicluster (`awsEks` values: owner label `eks-spoke-registration`, environments dev/uat/prod, overlays `values-<env>-aws.yaml`). AppProject destinations are exactly `spoke-<env>`/`<env>` with no cluster-scoped grant; the `*-aws` in-cluster destinations are gone from every profile.
         - `lab/eks/spoke-cluster-secret.sh`: renders, never applies, the hub's cluster Secret for an EKS spoke from its Terraform outputs (new output `cluster_certificate_authority_data`), with `awsAuthConfig` and no token. `make eks-test-spoke-secret` checks it offline and checks its labels against the aws-eks selector.
         - Since Phase 6.4a (ADR-0024): `lab/eks/session-hub.sh` installs Argo CD on the EKS hub from the pinned chart and values, applies the spoke's cluster Secret and `gitops/root-application-aws-eks.yaml`. Real registration is Phase 6.4b.
-- **Phase 4 — Identity and secrets:** complete (4a–4f). Human access through IAM Identity Center permission sets with a documented, time-bound elevation path for production; Keycloak for the local lab (ADR-0005, ADR-0008, ADR-0025). Spoke ESO instances on the AWS Secrets Manager provider were delivered as code in 3.4.3c and are exercised by the 6.4 session, so this phase does not redo them.
+- **Phase 4 — Identity and secrets:** complete (4a–4g). Human access through IAM Identity Center permission sets with a documented, time-bound elevation path for production; Keycloak for the local lab (ADR-0005, ADR-0008, ADR-0025). Spoke ESO instances on the AWS Secrets Manager provider were delivered as code in 3.4.3c and are exercised by the 6.4 session, so this phase does not redo them.
   - **4a — Lab identity provider (ADR-0025):** implemented and runtime-tested on lab-multicluster. Keycloak on the hub from a pinned image, realm `platform` from Git with only `${KC_*}` placeholders, secrets generated in-cluster, one test user per role, one issuer for every caller. Runbook: [identity](../runbooks/identity.md).
   - **4b — Argo CD OIDC and RBAC (ADR-0025):** implemented and runtime-tested on lab-multicluster. Login through Keycloak by direct OIDC, roles by group (platform-admin, developer per environment, auditor), default role none, local admin off with a guarded, time-bound, alerted break-glass. Runbook: [argocd-access](../runbooks/argocd-access.md).
   - **4c — Grafana OIDC (ADR-0025):** implemented and runtime-tested on lab-multicluster. Sign-in through Keycloak; platform-admins → Admin, auditors and developers → Viewer, no group → refused (stricter than first planned); the local admin is break-glass, alerted on every local sign-in. Runbook: [observability](../runbooks/observability.md).
