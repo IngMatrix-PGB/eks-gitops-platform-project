@@ -101,7 +101,8 @@ export AWS_PROFILE=<sandbox-profile>
    - **on the hub:**
      - Argo CD;
      - the spoke's cluster Secret (`awsAuthConfig`, no token);
-     - the aws-eks root Application.
+     - the aws-eks root Application, after its AppProject
+       `platform-bootstrap` (ADR-0027).
 
 5. **Evidence:** `make eks-session-verify`. It waits for
    `platform-smoke-dev` to be Synced/Healthy, then checks:

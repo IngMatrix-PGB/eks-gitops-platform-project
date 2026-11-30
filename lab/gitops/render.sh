@@ -1,7 +1,8 @@
 #!/bin/sh
 # Fully offline Helm render of gitops/bootstrap, plus proof that it
 # renders exactly the authorized shape: one AppProject per environment
-# plus the all-environment one (ADR-0026, check_projects), one
+# and no all-environment one (ADR-0026, check_projects), the root's own
+# AppProject bounded by that render (ADR-0027, check_bootstrap_project), one
 # ApplicationSet with exactly three list elements (local-kind) or exactly
 # one clusters generator (local-multicluster, Phase 2.7.4; aws-eks,
 # Phase 3.4.4b), zero Secrets, no
@@ -319,6 +320,68 @@ for row in $("$YQ_BIN" -r '.components[] | .chartPath as $c | .overlayPrefix as 
 done
 if [ "$comp_fail" -eq 0 ]; then
   echo "OK: one ApplicationSet per component (smoke keeps platform-environments/platform-smoke-<env>; notes/postgres by listed environment only, lab profile only); out-of-profile environment and missing list refused; every enabled environment has its overlay"
+else
+  fail=1
+fi
+
+# check_bootstrap_project <project file> <root file> <profile> (ADR-0027):
+# the root's AppProject is platform-bootstrap, allows exactly the root's
+# own repository, only the hub's argocd namespace, nothing cluster-scoped,
+# no roles, and exactly the namespaced kinds gitops/bootstrap renders for
+# that profile (derived from the render, never a hand-kept list); the root
+# names it and its source and destination are inside it.
+check_bootstrap_project() {
+  cbp_render="$(mktemp)"
+  "$HELM_BIN" template gitops/bootstrap --set "profile=$3" > "$cbp_render" || { rm -f "$cbp_render"; return 1; }
+  python3 -I - "$1" "$2" "$3" "$("$YQ_BIN" -o=json '.' "$1")" "$("$YQ_BIN" -o=json '.' "$2")" "$("$YQ_BIN" -o=json ea '[.]' "$cbp_render")" <<'PY'
+import json, sys
+pf, rf, prof = sys.argv[1], sys.argv[2], sys.argv[3]
+proj, root, docs = json.loads(sys.argv[4]), json.loads(sys.argv[5]), [d for d in json.loads(sys.argv[6]) if d]
+fail = 0
+def bad(m):
+    global fail; fail = 1; print(f"FAIL: {prof}: {pf}: {m}", file=sys.stderr)
+spec = proj.get("spec") or {}
+name = proj["metadata"]["name"]
+name == "platform-bootstrap" or bad(f"name {name!r}, want 'platform-bootstrap'")
+proj["metadata"].get("namespace") == "argocd" or bad("not in namespace argocd")
+repo = root["spec"]["source"]["repoURL"]
+spec.get("sourceRepos") == [repo] or bad(f"sourceRepos {spec.get('sourceRepos')}, want exactly [{repo}]")
+want_dest = [{"server": "https://kubernetes.default.svc", "namespace": "argocd"}]
+spec.get("destinations") == want_dest or bad(f"destinations {spec.get('destinations')}, want exactly {want_dest}")
+spec.get("clusterResourceWhitelist") == [] or bad(f"clusterResourceWhitelist {spec.get('clusterResourceWhitelist')}, want []")
+spec.get("roles") and bad("has roles")
+rendered = sorted({(d["apiVersion"].split("/")[0] if "/" in d["apiVersion"] else "", d["kind"]) for d in docs})
+allowed = sorted({(k.get("group", ""), k["kind"]) for k in spec.get("namespaceResourceWhitelist") or []})
+allowed == rendered or bad(f"namespaceResourceWhitelist {allowed}, want exactly what gitops/bootstrap renders {rendered}")
+for d in docs:
+    d["metadata"].get("namespace") == "argocd" or bad(f"{d['kind']}/{d['metadata']['name']} renders outside argocd")
+root["spec"].get("project") == name or bad(f"{rf} names project {root['spec'].get('project')!r}, want {name!r}")
+rd = root["spec"]["destination"]
+{"server": rd.get("server"), "namespace": rd.get("namespace")} in want_dest or bad(f"{rf} destination {rd} is outside the project")
+fail or print(f"OK: profile={prof}: {pf} allows only {repo}, in-cluster/argocd, no cluster kind, exactly {', '.join(k for _, k in rendered)}; {rf} is in it")
+sys.exit(fail)
+PY
+  cbp_rc=$?
+  rm -f "$cbp_render"
+  return $cbp_rc
+}
+check_bootstrap_project gitops/bootstrap-project.yaml gitops/root-application.yaml local-kind || fail=1
+check_bootstrap_project gitops/bootstrap-project.yaml gitops/root-application.yaml local-multicluster || fail=1
+check_bootstrap_project gitops/bootstrap-project-aws-eks.yaml gitops/root-application-aws-eks.yaml aws-eks || fail=1
+# self-test: an extra kind, a wildcard destination, and a root left on
+# `default` are all refused.
+cbp_st="$(mktemp -d)"
+cp gitops/root-application.yaml "$cbp_st/root.yaml"
+"$YQ_BIN" '.spec.namespaceResourceWhitelist += [{"group": "", "kind": "Secret"}]' gitops/bootstrap-project.yaml > "$cbp_st/p1.yaml"
+"$YQ_BIN" '.spec.destinations = [{"server": "*", "namespace": "*"}]' gitops/bootstrap-project.yaml > "$cbp_st/p2.yaml"
+"$YQ_BIN" '.spec.project = "default"' gitops/root-application.yaml > "$cbp_st/r3.yaml"
+cbp_self=0
+check_bootstrap_project "$cbp_st/p1.yaml" "$cbp_st/root.yaml" local-kind >/dev/null 2>&1 && { echo "FAIL: check_bootstrap_project missed an extra kind (Secret) - check is broken" >&2; cbp_self=1; }
+check_bootstrap_project "$cbp_st/p2.yaml" "$cbp_st/root.yaml" local-kind >/dev/null 2>&1 && { echo "FAIL: check_bootstrap_project missed a wildcard destination - check is broken" >&2; cbp_self=1; }
+check_bootstrap_project gitops/bootstrap-project.yaml "$cbp_st/r3.yaml" local-kind >/dev/null 2>&1 && { echo "FAIL: check_bootstrap_project missed a root left on default - check is broken" >&2; cbp_self=1; }
+rm -rf "$cbp_st"
+if [ "$cbp_self" -eq 0 ]; then
+  echo "OK: check_bootstrap_project self-test: an extra kind, a wildcard destination and a root on default are all refused"
 else
   fail=1
 fi

@@ -35,7 +35,7 @@ else
 fi
 
 echo "--- AppProjects ---"
-for p in $GITOPS_PROJECT_NAMES; do
+for p in $GITOPS_BOOTSTRAP_PROJECT_NAME $GITOPS_PROJECT_NAMES; do
   if pkubectl -n "$ARGOCD_NAMESPACE" get appproject "$p" >/dev/null 2>&1; then
     pkubectl -n "$ARGOCD_NAMESPACE" get appproject "$p" -o jsonpath='name={.metadata.name} sourceRepos={.spec.sourceRepos} destinations={.spec.destinations} roles={.spec.roles[*].name}{"\n"}'
   else

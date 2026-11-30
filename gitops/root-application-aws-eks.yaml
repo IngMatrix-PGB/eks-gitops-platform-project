@@ -18,7 +18,7 @@ metadata:
   finalizers:
     - resources-finalizer.argocd.argoproj.io
 spec:
-  project: default
+  project: platform-bootstrap
   source:
     repoURL: https://github.com/IngMatrix-PGB/eks-gitops-platform-project.git
     targetRevision: main

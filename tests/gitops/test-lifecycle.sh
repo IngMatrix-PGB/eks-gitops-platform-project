@@ -64,7 +64,7 @@ fi
 echo "OK: step 1 - cluster, Argo CD, and repository authentication baseline verified"
 
 echo "test-lifecycle(gitops): step 2 - refuse if any GitOps object or workload object already exists"
-if gitops_root_app_exists || gitops_appproject_exists || gitops_appset_exists \
+if gitops_root_app_exists || gitops_bootstrap_project_exists || [ -n "$(gitops_appprojects_present)" ] || gitops_appset_exists \
    || gitops_generated_app_exists "platform-smoke-dev" \
    || gitops_generated_app_exists "platform-smoke-uat" \
    || gitops_generated_app_exists "platform-smoke-prod"; then
@@ -133,7 +133,10 @@ for e in dev uat prod; do
   proj="$(pkubectl -n "$ARGOCD_NAMESPACE" get application "platform-smoke-$e" -o jsonpath='{.spec.project}' 2>/dev/null || true)"
   [ "$proj" = "platform-$e" ] || { echo "FAIL: platform-smoke-$e is in project '$proj', want platform-$e" >&2; exit 1; }
 done
-echo "OK: step 5 - AppProjects $GITOPS_PROJECT_NAMES present, no wildcard sourceRepos; each Application in its environment's project"
+root_proj="$(pkubectl -n "$ARGOCD_NAMESPACE" get application "$GITOPS_ROOT_APP_NAME" -o jsonpath='{.spec.project}')"
+[ "$root_proj" = "$GITOPS_BOOTSTRAP_PROJECT_NAME" ] || { echo "FAIL: root Application is in project '$root_proj', want $GITOPS_BOOTSTRAP_PROJECT_NAME (ADR-0027)" >&2; exit 1; }
+gitops_bootstrap_project_exists || { echo "FAIL: AppProject $GITOPS_BOOTSTRAP_PROJECT_NAME absent" >&2; exit 1; }
+echo "OK: step 5 - AppProjects $GITOPS_PROJECT_NAMES present, no wildcard sourceRepos; each Application in its environment's project; root in $GITOPS_BOOTSTRAP_PROJECT_NAME"
 
 echo "test-lifecycle(gitops): step 6 - verify ApplicationSet"
 if ! gitops_appset_exists; then
@@ -478,7 +481,7 @@ echo "OK: step 15c - gitops-uninstall correctly retained dev/uat/prod and their 
 # Kubernetes built-ins and ESO-release-owned objects (ESO kept).
 gitops_assert_final_state() {
   gafs_label="$1"
-  if gitops_root_app_exists || gitops_appproject_exists || gitops_appset_exists; then
+  if gitops_root_app_exists || gitops_bootstrap_project_exists || [ -n "$(gitops_appprojects_present)" ] || gitops_appset_exists; then
     echo "FAIL: $gafs_label - root Application/AppProject/ApplicationSet still present" >&2
     exit 1
   fi

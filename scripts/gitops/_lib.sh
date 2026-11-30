@@ -24,6 +24,10 @@ GITOPS_PROJECT_NAMES="platform-dev platform-uat platform-prod"
 GITOPS_APPSET_NAME="platform-environments"
 GITOPS_ROOT_APP_NAME="platform-bootstrap"
 GITOPS_ROOT_APP_FILE="gitops/root-application.yaml"
+# ADR-0027: the root Application's own AppProject, applied before the
+# root and deleted after it (never rendered by gitops/bootstrap).
+GITOPS_BOOTSTRAP_PROJECT_NAME="platform-bootstrap"
+GITOPS_BOOTSTRAP_PROJECT_FILE="gitops/bootstrap-project.yaml"
 GITOPS_CHART_PATH="gitops/bootstrap"
 GITOPS_DEFAULT_REVISION="main"
 GITOPS_GENERATED_APPS="platform-smoke-dev platform-smoke-uat platform-smoke-prod"
@@ -152,11 +156,12 @@ gitops_render_root_app_for_revision() {
 gitops_root_app_desired_fingerprint() {
   rev="$1"
   if [ "$GITOPS_PROFILE" = "local-multicluster" ]; then gdf_profile="$GITOPS_PROFILE"; else gdf_profile=""; fi
-  printf 'repoURL=%s|targetRevision=%s|path=%s|helmGitRevision=%s|helmProfile=%s|destNamespace=%s|automated=selfHeal:true,prune:true' \
-    "$GITOPS_REPO_URL" "$rev" "$GITOPS_CHART_PATH" "$rev" "$gdf_profile" "$ARGOCD_NAMESPACE"
+  printf 'project=%s|repoURL=%s|targetRevision=%s|path=%s|helmGitRevision=%s|helmProfile=%s|destNamespace=%s|automated=selfHeal:true,prune:true' \
+    "$GITOPS_BOOTSTRAP_PROJECT_NAME" "$GITOPS_REPO_URL" "$rev" "$GITOPS_CHART_PATH" "$rev" "$gdf_profile" "$ARGOCD_NAMESPACE"
 }
 
 gitops_root_app_live_fingerprint() {
+  live_project="$(pkubectl -n "$ARGOCD_NAMESPACE" get application "$GITOPS_ROOT_APP_NAME" -o jsonpath='{.spec.project}' 2>/dev/null)"
   live_repo="$(pkubectl -n "$ARGOCD_NAMESPACE" get application "$GITOPS_ROOT_APP_NAME" -o jsonpath='{.spec.source.repoURL}' 2>/dev/null)"
   live_rev="$(pkubectl -n "$ARGOCD_NAMESPACE" get application "$GITOPS_ROOT_APP_NAME" -o jsonpath='{.spec.source.targetRevision}' 2>/dev/null)"
   live_path="$(pkubectl -n "$ARGOCD_NAMESPACE" get application "$GITOPS_ROOT_APP_NAME" -o jsonpath='{.spec.source.path}' 2>/dev/null)"
@@ -165,8 +170,21 @@ gitops_root_app_live_fingerprint() {
   live_dest_ns="$(pkubectl -n "$ARGOCD_NAMESPACE" get application "$GITOPS_ROOT_APP_NAME" -o jsonpath='{.spec.destination.namespace}' 2>/dev/null)"
   live_selfheal="$(pkubectl -n "$ARGOCD_NAMESPACE" get application "$GITOPS_ROOT_APP_NAME" -o jsonpath='{.spec.syncPolicy.automated.selfHeal}' 2>/dev/null)"
   live_prune="$(pkubectl -n "$ARGOCD_NAMESPACE" get application "$GITOPS_ROOT_APP_NAME" -o jsonpath='{.spec.syncPolicy.automated.prune}' 2>/dev/null)"
-  printf 'repoURL=%s|targetRevision=%s|path=%s|helmGitRevision=%s|helmProfile=%s|destNamespace=%s|automated=selfHeal:%s,prune:%s' \
-    "$live_repo" "$live_rev" "$live_path" "$live_helm_rev" "$live_helm_profile" "$live_dest_ns" "$live_selfheal" "$live_prune"
+  printf 'project=%s|repoURL=%s|targetRevision=%s|path=%s|helmGitRevision=%s|helmProfile=%s|destNamespace=%s|automated=selfHeal:%s,prune:%s' \
+    "$live_project" "$live_repo" "$live_rev" "$live_path" "$live_helm_rev" "$live_helm_profile" "$live_dest_ns" "$live_selfheal" "$live_prune"
+}
+
+gitops_bootstrap_project_exists() {
+  pkubectl -n "$ARGOCD_NAMESPACE" get appproject "$GITOPS_BOOTSTRAP_PROJECT_NAME" >/dev/null 2>&1
+}
+
+# ADR-0027: apply the root's AppProject (idempotent) and verify it exists.
+# Always before the root: a root naming a missing project sits in
+# InvalidSpecError until the project appears.
+gitops_apply_bootstrap_project() {
+  pkubectl apply -f "$GITOPS_BOOTSTRAP_PROJECT_FILE" >/dev/null || return 1
+  gitops_bootstrap_project_exists || { echo "FAIL: AppProject '$GITOPS_BOOTSTRAP_PROJECT_NAME' absent after apply" >&2; return 1; }
+  echo "OK: AppProject '$GITOPS_BOOTSTRAP_PROJECT_NAME' applied ($GITOPS_BOOTSTRAP_PROJECT_FILE)"
 }
 
 gitops_root_app_exists() {

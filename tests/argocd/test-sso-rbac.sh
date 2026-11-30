@@ -100,6 +100,8 @@ for a in $all; do
   got="$(pkubectl -n "$ARGOCD_NAMESPACE" get application "$a" -o jsonpath='{.spec.project}')"
   [ "$got" = "$want" ] && ok "$a is in project $got" || bad "$a is in project '$got', want $want"
 done
+got="$(pkubectl -n "$ARGOCD_NAMESPACE" get application platform-bootstrap -o jsonpath='{.spec.project}')"
+[ "$got" = platform-bootstrap ] && ok "platform-bootstrap is in project $got" || bad "platform-bootstrap is in project '$got', want platform-bootstrap (ADR-0027)"
 repo="$(pkubectl -n "$ARGOCD_NAMESPACE" get appproject platform-dev -o jsonpath='{.spec.sourceRepos[0]}')"
 probe="probe-project-boundary"
 P="{\"metadata\":{\"name\":\"$probe\"},\"spec\":{\"project\":\"platform-dev\",\"source\":{\"repoURL\":\"$repo\",\"path\":\"charts/standard-workload\",\"targetRevision\":\"main\"},\"destination\":{\"name\":\"spoke-uat\",\"namespace\":\"uat\"}}}"
@@ -112,6 +114,19 @@ elif grep -q "do not match any of the allowed destinations in project" "$work/bo
   ok "platform-dev refuses a destination in uat ($code: $(head -c 140 "$work/body"))"
 else
   bad "the probe was refused, but not for its destination ($code: $(head -c 160 "$work/body"))"
+fi
+# ADR-0027: the root's project reaches only the hub's argocd namespace.
+probe="probe-bootstrap-boundary"
+P="{\"metadata\":{\"name\":\"$probe\"},\"spec\":{\"project\":\"platform-bootstrap\",\"source\":{\"repoURL\":\"$repo\",\"path\":\"charts/standard-workload\",\"targetRevision\":\"main\"},\"destination\":{\"name\":\"spoke-dev\",\"namespace\":\"dev\"}}}"
+code="$(sso_api "$work/tok.admin-user" POST /api/v1/applications "$P")"
+if pkubectl -n "$ARGOCD_NAMESPACE" get application "$probe" >/dev/null 2>&1; then
+  pkubectl -n "$ARGOCD_NAMESPACE" patch application "$probe" --type json -p '[{"op":"remove","path":"/metadata/finalizers"}]' >/dev/null 2>&1 || true
+  pkubectl -n "$ARGOCD_NAMESPACE" delete application "$probe" --wait=false >/dev/null 2>&1 || true
+  bad "an Application in platform-bootstrap aimed at spoke-dev was CREATED ($code) - removed again; the project does not hold the boundary"
+elif grep -q "do not match any of the allowed destinations in project" "$work/body"; then
+  ok "platform-bootstrap refuses a spoke destination ($code: $(head -c 140 "$work/body"))"
+else
+  bad "the bootstrap probe was refused, but not for its destination ($code: $(head -c 160 "$work/body"))"
 fi
 
 # 4

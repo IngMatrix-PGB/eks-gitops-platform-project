@@ -44,9 +44,11 @@ boundaries.
   Identity Center is code: no standing admin in prod, and elevation is a
   reviewed entry that CI refuses once it expires. Each environment has
   its own Argo CD project, so a developer role and a deployment both
-  stop at their environment
+  stop at their environment, and the root Application has a project of
+  its own limited to what it renders
   ([ADR-0025](docs/adr/0025-lab-identity-provider.md),
   [ADR-0026](docs/adr/0026-appproject-per-environment.md),
+  [ADR-0027](docs/adr/0027-bootstrap-appproject.md),
   [aws-access](docs/runbooks/aws-access.md)).
 - **Honest status.** Each Definition-of-Done criterion has a status and
   its evidence in the TAD's
@@ -58,7 +60,7 @@ boundaries.
 | Measure | Value |
 |---|---|
 | Phases delivered, one reviewed pull request each | 0–7 (75 merged pull requests) |
-| Architecture decisions and runbooks | 26 ADRs, 17 runbooks |
+| Architecture decisions and runbooks | 27 ADRs, 17 runbooks |
 | Checks in `make validate`, required on every pull request | 42 targets |
 | Terraform roots and `terraform test` runs (offline, mocked AWS) | 10 roots, 119 runs |
 | Measured restore time (RTO), rebuilt from Git plus backup | spoke 556 s, hub 350 s |
@@ -214,6 +216,7 @@ tested offline and against a local emulator only.
 | 4d | IAM Identity Center as code: four permission sets, standing access with prod ReadOnly only, time-bound elevation as a reviewed entry failing CI once expired, EKS view entries for Developer and ReadOnly (`terraform/envs/identity-center`, `make check-elevations`; ADR-0025, `docs/runbooks/aws-access.md`) | Implemented (offline-tested; never applied) |
 | 4e | Argo CD's production identity provider (EKS Argo CD capability with IAM Identity Center; Cognito fallback) and the OIDC client-secret seeding (R-04 closed as a design), decided in ADR-0025 | Implemented (docs only; not deployed) |
 | 4f | One AppProject per environment: `platform-<env>` deploys only to its own environment, developers through the `developer` role of their project, `policy.csv` with admins and auditors only, no all-environment project (`make gitops-render`, `check-argocd-rbac`, `argocd-test-sso`; ADR-0026, `docs/runbooks/argocd-access.md`) | Implemented; verified on lab-multicluster |
+| 4g | The root Application in its own AppProject `platform-bootstrap`: this repository, the hub's `argocd` namespace, exactly the kinds `gitops/bootstrap` renders, nothing cluster-scoped; applied before the root, removed after it (`make gitops-render`, `gitops-test-lifecycle`, `argocd-test-sso`; ADR-0027). Locking down `default` is the next change | Implemented; verified on lab-multicluster |
 | 5.1a | Image CI: first-party `apps/smoke`, build with tests, Trivy scan failing on fixable HIGH/CRITICAL, CycloneDX SBOM (`make image-all`, `make check-supply-chain`, `.github/workflows/image.yml`) | Implemented |
 | 5.1b | Multi-platform image pushed to GHCR from `main` only, cosign keyless signature, SBOM attestation per platform, SLSA provenance, verified against the exact main-workflow identity (`make image-verify`, `docs/runbooks/image-publish.md`) | Implemented (published from `main`, package public) |
 | 5.1c-1 | Promotion tooling: `make promote` (dev ← signed digest from main, uat ← dev, prod ← uat), append-only ledger, `make check-promotion`, `promotion.yml`; lab tests independent of the workload image (`docs/runbooks/image-promotion.md`) | Implemented |
@@ -591,6 +594,7 @@ table, the TAD's decisions table and the ADR files agree.
 | [0024](docs/adr/0024-sandbox-aws-session.md) | First AWS deployment as a single-account sandbox session | Accepted |
 | [0025](docs/adr/0025-lab-identity-provider.md) | Lab identity provider and human roles | Accepted |
 | [0026](docs/adr/0026-appproject-per-environment.md) | One AppProject per environment | Accepted |
+| [0027](docs/adr/0027-bootstrap-appproject.md) | The root Application's own AppProject | Accepted |
 
 ## Runbooks
 

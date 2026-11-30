@@ -1,0 +1,34 @@
+# ADR-0027: the AppProject of the root Application (platform-bootstrap),
+# for every profile. Applied imperatively, before the root, by
+# lab/gitops/bootstrap.sh and lab/gitops/switch-revision.sh, and deleted
+# after the root by lab/gitops/uninstall.sh - never rendered by
+# gitops/bootstrap: a project managed by the Application inside it would
+# be deleted by that Application's own cascade.
+#
+# Exactly what the root needs and nothing else: this repository, the
+# hub's own argocd namespace, and the two kinds gitops/bootstrap renders
+# (checked against the render of every profile by make gitops-render).
+# Nothing cluster-scoped. No roles: admins through role:admin, everyone
+# else keeps what argocd-rbac-cm gives them.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: platform-bootstrap
+  namespace: argocd
+  labels:
+    eks-gitops-lab-lite.local/owner: gitops-bootstrap
+spec:
+  description: >-
+    Root Application only (ADR-0027): this repository, the hub's argocd
+    namespace, AppProjects and ApplicationSets.
+  sourceRepos:
+    - git@github.com:IngMatrix-PGB/eks-gitops-platform-project.git
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: argocd
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist:
+    - group: argoproj.io
+      kind: AppProject
+    - group: argoproj.io
+      kind: ApplicationSet
