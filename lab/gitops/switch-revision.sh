@@ -74,8 +74,15 @@ echo "OK: revision '$new_revision' exists on the remote"
 
 old_revision="$(pkubectl -n "$ARGOCD_NAMESPACE" get application "$GITOPS_ROOT_APP_NAME" -o jsonpath='{.spec.source.targetRevision}')"
 if [ "$old_revision" = "$new_revision" ]; then
-  echo "OK: root Application already at revision '$new_revision' - true no-op"
-  exit 0
+  # ADR-0027: the same revision is a no-op only if the whole root spec
+  # (project included) already matches; otherwise re-apply it, e.g. the
+  # root moving to its own AppProject once that change is on main.
+  if [ "$(gitops_root_app_live_fingerprint)" = "$(gitops_root_app_desired_fingerprint "$new_revision")" ] \
+     && gitops_bootstrap_project_exists; then
+    echo "OK: root Application already at revision '$new_revision' - true no-op"
+    exit 0
+  fi
+  echo "switch-revision: root already at revision '$new_revision' but its spec differs (project or parameters) - re-applying"
 fi
 
 pre_uid="$(gitops_app_uid "$GITOPS_ROOT_APP_NAME")"
