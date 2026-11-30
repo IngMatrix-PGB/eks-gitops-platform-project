@@ -31,6 +31,8 @@ require_argocd_chart
 
 if check_argocd_install_identity >/dev/null 2>&1; then
   echo "OK: Argo CD on '$PROJECT_CLUSTER_NAME' already at the pinned chart, values and manifest - no-op"
+  # ADR-0027: `default` allows nothing (a no-op when already locked).
+  sh lab/argocd/default-project.sh lock
   exit 0
 fi
 case "$ARGOCD_INSTALL_CASE" in
@@ -94,4 +96,5 @@ if ! phelm upgrade --install "$ARGOCD_RELEASE_NAME" "$ARGOCD_CHART_TGZ" \
   exit 1
 fi
 check_argocd_install_identity >/dev/null 2>&1 || { echo "FAIL: after the upgrade Argo CD's identity is '$ARGOCD_INSTALL_CASE', not match" >&2; exit 1; }
+sh lab/argocd/default-project.sh lock
 echo "argocd-upgrade: OK - make argocd-install is a no-op again on '$PROJECT_CLUSTER_NAME'"

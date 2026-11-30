@@ -27,6 +27,8 @@ require_argocd_chart
 
 if check_argocd_install_identity; then
   echo "OK: argocd release already installed and matches the pinned chart/values/manifest exactly - no-op"
+  # ADR-0027: `default` allows nothing (a no-op when already locked).
+  sh lab/argocd/default-project.sh lock
   exit 0
 fi
 
@@ -79,4 +81,5 @@ if ! compare_desired_vs_live_manifest; then
   exit 1
 fi
 
+sh lab/argocd/default-project.sh lock
 echo "argocd-install: OK"

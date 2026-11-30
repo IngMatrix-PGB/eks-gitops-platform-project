@@ -1,7 +1,7 @@
 .DEFAULT_GOAL := help
 
 .PHONY: help validate check-markdown check-links check-adr check-secrets check-forbidden-terms check-forbidden-terms-regression check-tad check-private-untracked \
-	check-standard-workload-chart check-spoke-access check-spoke-access-regression argocd-upgrade check-supply-chain check-tool-platforms-regression check-repo-governance check-repo-governance-regression governance-diff \
+	check-standard-workload-chart check-spoke-access check-spoke-access-regression argocd-upgrade argocd-lock-default argocd-unlock-default check-supply-chain check-tool-platforms-regression check-repo-governance check-repo-governance-regression governance-diff \
 	tools-check tools-install lab-create lab-status lab-destroy lab-test lab-test-lifecycle lab-test-eks-identity-offline eks-test-spoke-secret image-build image-scan image-sbom image-all image-build-multi image-publish image-scan-remote image-sign image-verify image-test-verify promote promotion-verify check-promotion promote-test \
 	argocd-chart-fetch argocd-render argocd-install argocd-status argocd-uninstall argocd-port-forward \
 	argocd-test-runtime-health argocd-test-lifecycle \
@@ -445,6 +445,12 @@ argocd-install: ## Fail-closed idempotent install: absent->install, exact match-
 
 argocd-status: ## Report Argo CD release/workload/CRD status (read-only)
 	@sh lab/argocd/status.sh
+
+argocd-lock-default: ## ADR-0027: lock Argo CD's default AppProject (no source, destination or kind); refuses while any Application uses it; argocd-install/upgrade run it too (LAB_CLUSTER=)
+	@sh lab/argocd/default-project.sh lock
+
+argocd-unlock-default: ## ADR-0027: Argo CD's open default AppProject again, ONLY to roll back to a revision whose root still names it (LAB_CLUSTER=, CONFIRM=yes)
+	@sh lab/argocd/default-project.sh unlock $(if $(filter yes,$(CONFIRM)),--confirm,)
 
 argocd-uninstall: ## Uninstall the Argo CD release; CRDs retained; namespace deleted only if owned and inventory-clean
 	@sh lab/argocd/uninstall.sh

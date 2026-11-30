@@ -53,6 +53,21 @@ meanwhile, because Argo CD does not sync an invalid Application:
 .tools/bin/kubectl --kubeconfig .local/kubeconfig-hub apply -f gitops/bootstrap-project.yaml
 ```
 
+Argo CD's `default` AppProject allows nothing (ADR-0027,
+`lab/argocd/default-project.yaml`); `make argocd-install` and
+`make argocd-upgrade` keep it locked, and `make argocd-status` reports
+it. An Application created in `default` is refused. To roll back to a
+revision from before ADR-0027, whose root still names `default`, unlock
+it for the rollback, then lock it again:
+
+```bash
+LAB_CLUSTER=hub make argocd-unlock-default CONFIRM=yes
+```
+
+```bash
+LAB_CLUSTER=hub make argocd-lock-default
+```
+
 ## Signing in with a browser
 
 1. Follow "Browser access" in [identity](identity.md): the `/etc/hosts`

@@ -1,0 +1,24 @@
+# ADR-0027: Argo CD's `default` AppProject, locked down - no source, no
+# destination, no kind. Argo CD creates `default` on first start and
+# never overwrites a modified one; no Application may use it (the root is
+# in platform-bootstrap, every generated Application in platform-<env>).
+# Applied by lab/argocd/default-project.sh lock, which make argocd-install
+# and make argocd-upgrade run; `make argocd-unlock-default CONFIRM=yes`
+# restores Argo CD's open default for a rollback to a revision whose root
+# still names it. The whitelist alone is not enough: an unset
+# namespaceResourceWhitelist allows every namespaced kind, so the
+# blacklist denies them all.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: default
+  namespace: argocd
+spec:
+  description: Locked (ADR-0027) - no Application may use the default project.
+  sourceRepos: []
+  sourceNamespaces: []
+  destinations: []
+  clusterResourceWhitelist: []
+  namespaceResourceBlacklist:
+    - group: "*"
+      kind: "*"

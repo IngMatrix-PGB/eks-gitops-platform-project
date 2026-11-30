@@ -51,3 +51,6 @@ if check_argocd_install_identity; then
 else
   echo "IDENTITY=$ARGOCD_INSTALL_CASE"
 fi
+
+echo "--- AppProject default (ADR-0027) ---"
+sh lab/argocd/default-project.sh status || true
