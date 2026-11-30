@@ -56,6 +56,12 @@ if argocd_release_exists; then
   # immediately after the Job delete above; remove any leftover directly
   # by its Kubernetes-assigned job-name label rather than racing the GC.
   pkubectl -n "$ARGOCD_NAMESPACE" delete pod -l "job-name=${hook_name}" --ignore-not-found --wait >/dev/null 2>&1 || true
+  # helm uninstall --wait returns once the Deployments/StatefulSet are
+  # gone, but their pods can still be terminating (observed 2026-11-30:
+  # all five Argo CD pods still listed by the inventory below). Wait for
+  # them to finish; anything still there after 120s is reported by the
+  # inventory as before.
+  pkubectl -n "$ARGOCD_NAMESPACE" wait --for=delete pod --all --timeout=120s >/dev/null 2>&1 || true
 else
   echo "OK: release '$ARGOCD_RELEASE_NAME' not installed - nothing to uninstall"
 fi
