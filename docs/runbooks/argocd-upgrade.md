@@ -32,6 +32,8 @@ reaches a running Argo CD through one path only
 
    - It upgrades with exactly the arguments `argocd-install` uses.
    - It then requires the live manifest to equal the offline render.
+   - It then keeps Argo CD's `default` AppProject locked (ADR-0027),
+     and refuses if any Application is in `default`.
      Otherwise it rolls back to the previous revision.
    - On success, `make argocd-install` is a no-op again.
 4. If the spoke Role changed, re-apply it on each spoke. This also

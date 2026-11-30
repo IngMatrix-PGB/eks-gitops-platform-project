@@ -2,6 +2,7 @@
 
 **Status:** Accepted
 **Date:** 2026-11-30
+**Amended:** 2026-11-30 - `default` locked down (see Decision)
 
 ## Context
 
@@ -40,9 +41,26 @@ Application an admin creates in `default` has no limit at all.
   renders for any profile, so a new kind in the chart needs a reviewed
   change to the project too.
 - **`default` is locked down in a second change** (empty source,
-  destination and kinds), once no Application uses it. This change
-  leaves it as it is, so a switch back to a revision whose root names
-  `default` still works.
+  destination and kinds), once no Application uses it. The first change
+  left it as it was, so a switch back to a revision whose root names
+  `default` still worked.
+- **Amended 2026-11-30: `default` allows nothing.** Measured on the lab
+  hub before the change: no Application in `default`.
+  `lab/argocd/default-project.yaml` replaces its whole spec:
+  - no source repository or namespace;
+  - no destination;
+  - no cluster kind;
+  - every namespaced kind blacklisted (an unset whitelist would allow
+    them all);
+  - no role.
+
+  `make argocd-install` and `make argocd-upgrade` apply it, and
+  `make argocd-lock-default` applies it alone. All three refuse while
+  any Application is in `default`. Argo CD creates `default` only when
+  it is missing and keeps a modified one.
+  `make argocd-unlock-default CONFIRM=yes` restores Argo CD's open
+  `default`, only for a rollback to a revision whose root still names
+  it.
 
 ## Alternatives Considered
 
@@ -66,13 +84,19 @@ Application an admin creates in `default` has no limit at all.
   that matches but whose project is missing.
 - A switch back to a revision whose root names `default` leaves
   `platform-bootstrap` in place, unused, until the next uninstall.
+- A switch back to a revision whose root names `default` (before this
+  ADR) leaves the root in `InvalidSpecError` until `default` is
+  unlocked: nothing is deleted, because Argo CD does not sync an invalid
+  Application. Unlock, switch, and lock again after rolling forward.
 - The aws-eks root gets the same project at its first deployment
   (ADR-0024, `EKS_SESSION_APPLY=1`); never applied to AWS yet.
 
 ## Security and Cost Implications
 
-- Security: the root can now create only AppProjects and
-  ApplicationSets in `argocd`, from this repository. It can still
+- Security: no Application can use `default`, so every Application is
+  in a project with a bounded source, destination and kinds. The root
+  can now create only AppProjects and ApplicationSets in `argocd`, from
+  this repository. It can still
   create any AppProject there, so whoever changes `gitops/bootstrap` in
   Git can open a broad project; that is no worse than before, and the
   protection is review of the repository (ruleset, 5.3). Admins keep
@@ -91,4 +115,9 @@ Application an admin creates in `default` has no limit at all.
   root; the root is in it; uninstall removes it.
 - `make argocd-test-sso` (live): the root is in `platform-bootstrap`;
   an admin's Application in `platform-bootstrap` aimed at a spoke is
-  refused at create.
+  refused at create; `default` is locked, and an admin's Application in
+  it is refused at create.
+- `make check-argocd-rbac`: `lab/argocd/default-project.yaml` allows
+  nothing; four mutation cases (`check-argocd-rbac-regression`) prove an
+  open source, a destination, a missing namespaced blacklist and a
+  cluster kind are refused.

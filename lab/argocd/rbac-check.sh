@@ -16,9 +16,13 @@
 #     lab hub's render of gitops/bootstrap, with exactly get/sync on
 #     applications and get on logs of <project>-<env>/*; no other project
 #     has a role, and no realm group is left without access.
+#   - the default AppProject (ADR-0027): lab/argocd/default-project.yaml
+#     allows nothing - no source, destination, cluster or namespaced kind,
+#     no role.
 set -eu
 [ -f scripts/identity/_lib.sh ] || { echo "FAIL: run from the repository root" >&2; exit 1; }
 . scripts/identity/_lib.sh
+. scripts/argocd/default-project-lib.sh
 VALUES="lab/argocd/values-lab.yaml"
 YQ="${YQ_BIN:-.tools/bin/yq}"
 HELM="${HELM_BIN:-.tools/bin/helm}"
@@ -120,4 +124,12 @@ for name, spec in projects.items():
 not fail and ok(f"{len(dev_groups)} developer groups, each only in the role of its own AppProject ({', '.join(project + '-' + x[len('developers-'):] for x in dev_groups)})")
 sys.exit(fail)
 PY
+"$YQ" -o=json '.spec' "$ARGOCD_DEFAULT_PROJECT_FILE" > "$work/default.json"
+[ "$("$YQ" -N '.metadata.name + "/" + .metadata.namespace' "$ARGOCD_DEFAULT_PROJECT_FILE")" = "default/argocd" ] || { echo "FAIL: $ARGOCD_DEFAULT_PROJECT_FILE is not AppProject argocd/default" >&2; exit 1; }
+if why="$(argocd_default_spec_locked "$work/default.json")"; then
+  echo "OK: $ARGOCD_DEFAULT_PROJECT_FILE locks the default AppProject (no source, destination or kind, no role)"
+else
+  echo "FAIL: $ARGOCD_DEFAULT_PROJECT_FILE does not lock the default AppProject: $why" >&2
+  exit 1
+fi
 echo "check-argocd-rbac: OK"

@@ -11,9 +11,11 @@ root="$(mktemp -d)"; [ -n "${KEEP_CASES:-}" ] || trap 'rm -rf "$root"' EXIT INT 
 pass=0; fail=0; n=0
 
 setup() {
-  d="$1"; mkdir -p "$d/lab/argocd" "$d/scripts/identity" "$d/platform/identity" "$d/gitops/bootstrap" "$d/.tools/bin"
+  d="$1"; mkdir -p "$d/lab/argocd" "$d/scripts/identity" "$d/scripts/argocd" "$d/platform/identity" "$d/gitops/bootstrap" "$d/.tools/bin"
   cp "$here/lab/argocd/values-lab.yaml" "$here/lab/argocd/rbac-check.sh" "$d/lab/argocd/"
   cp "$here/scripts/identity/_lib.sh" "$d/scripts/identity/"
+  cp "$here/scripts/argocd/default-project-lib.sh" "$d/scripts/argocd/"
+  cp "$here/lab/argocd/default-project.yaml" "$d/lab/argocd/"
   cp "$here/platform/identity/realm-platform.json" "$d/platform/identity/"
   cp -R "$here/gitops/bootstrap/." "$d/gitops/bootstrap/"
   ln -s "$here/.tools/bin/yq" "$d/.tools/bin/yq"
@@ -59,6 +61,11 @@ run_case "a developer allowed to delete is rejected" reject "$(tpl 'logs, get, {
 run_case "a developer that cannot sync is rejected" reject "$(tpl '        - p, proj:{{ $p }}:developer, applications, sync, {{ $p }}/*, allow
 ' '')"
 run_case "a deny policy is rejected" reject "$(tpl 'logs, get, {{ $p }}/*, allow' 'logs, get, {{ $p }}/*, deny')"
+D=lab/argocd/default-project.yaml
+run_case "an open default project (any source repo) is rejected" reject "$(yqe '.spec.sourceRepos = ["*"]' "$D")"
+run_case "a default project with a destination is rejected" reject "$(yqe '.spec.destinations = [{"server": "*", "namespace": "*"}]' "$D")"
+run_case "a default project without the */* namespaced blacklist is rejected" reject "$(yqe 'del(.spec.namespaceResourceBlacklist)' "$D")"
+run_case "a default project with a cluster kind is rejected" reject "$(yqe '.spec.clusterResourceWhitelist = [{"group": "", "kind": "Namespace"}]' "$D")"
 
 echo ""
 echo "test-rbac-check: $pass passed, $fail failed"

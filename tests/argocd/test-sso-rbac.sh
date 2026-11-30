@@ -128,6 +128,21 @@ elif grep -q "do not match any of the allowed destinations in project" "$work/bo
 else
   bad "the bootstrap probe was refused, but not for its destination ($code: $(head -c 160 "$work/body"))"
 fi
+# ADR-0027: `default` allows nothing - locked, and an admin's Application
+# in it is refused at create.
+if sh lab/argocd/default-project.sh status >/dev/null 2>&1; then ok "AppProject default is locked"; else bad "AppProject default is OPEN ($(sh lab/argocd/default-project.sh status 2>&1 | tail -1))"; fi
+probe="probe-default-project"
+P="{\"metadata\":{\"name\":\"$probe\"},\"spec\":{\"project\":\"default\",\"source\":{\"repoURL\":\"$repo\",\"path\":\"charts/standard-workload\",\"targetRevision\":\"main\"},\"destination\":{\"server\":\"https://kubernetes.default.svc\",\"namespace\":\"argocd\"}}}"
+code="$(sso_api "$work/tok.admin-user" POST /api/v1/applications "$P")"
+if pkubectl -n "$ARGOCD_NAMESPACE" get application "$probe" >/dev/null 2>&1; then
+  pkubectl -n "$ARGOCD_NAMESPACE" patch application "$probe" --type json -p '[{"op":"remove","path":"/metadata/finalizers"}]' >/dev/null 2>&1 || true
+  pkubectl -n "$ARGOCD_NAMESPACE" delete application "$probe" --wait=false >/dev/null 2>&1 || true
+  bad "an Application in default was CREATED ($code) - removed again; default is not locked"
+elif grep -q "InvalidSpecError" "$work/body"; then
+  ok "default refuses any Application ($code: $(head -c 140 "$work/body"))"
+else
+  bad "the default probe was refused, but not as an invalid spec ($code: $(head -c 160 "$work/body"))"
+fi
 
 # 4
 printf 'eyJhbGciOiJub25lIn0.eyJzdWIiOiJ4In0.' > "$work/tok.forged"
