@@ -40,6 +40,19 @@ reaches the hub through Git, like any Application change. Each
 `platform-<env>` can deploy only to its own environment.
 `make check-argocd-rbac` checks both offline.
 
+The root Application, `platform-bootstrap`, is in its own AppProject of
+the same name ([ADR-0027](../adr/0027-bootstrap-appproject.md),
+`gitops/bootstrap-project.yaml`): this repository, the hub's `argocd`
+namespace, AppProjects and ApplicationSets only. The GitOps scripts
+apply it before the root and delete it after the root; do not edit it
+on the hub. If the root shows `InvalidSpecError` naming that project
+(the project was deleted by hand), apply it again; nothing is deleted
+meanwhile, because Argo CD does not sync an invalid Application:
+
+```bash
+.tools/bin/kubectl --kubeconfig .local/kubeconfig-hub apply -f gitops/bootstrap-project.yaml
+```
+
 ## Signing in with a browser
 
 1. Follow "Browser access" in [identity](identity.md): the `/etc/hosts`

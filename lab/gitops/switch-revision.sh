@@ -86,6 +86,8 @@ echo "switch-revision: pre-switch state captured (revision=$old_revision uid=$pr
 apply_revision() {
   sr_rev="$1"
   sr_file="$(gitops_render_root_app_for_revision "$sr_rev")"
+  # ADR-0027: the root's AppProject first (idempotent), then the root.
+  gitops_apply_bootstrap_project || return 1
   pkubectl apply -f "$sr_file"
 }
 

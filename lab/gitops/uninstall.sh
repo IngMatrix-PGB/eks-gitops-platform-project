@@ -211,6 +211,16 @@ for app in $(gitops_generated_apps); do
     cascade_fail=1
   fi
 done
+if [ "$cascade_fail" -eq 0 ] && gitops_bootstrap_project_exists; then
+  # ADR-0027: the root's own AppProject, only once the root and its
+  # cascade are gone.
+  pkubectl -n "$ARGOCD_NAMESPACE" delete appproject "$GITOPS_BOOTSTRAP_PROJECT_NAME" --wait --timeout=60s
+  echo "OK: AppProject '$GITOPS_BOOTSTRAP_PROJECT_NAME' deleted (after the root)"
+fi
+if gitops_bootstrap_project_exists; then
+  echo "FAIL: AppProject '$GITOPS_BOOTSTRAP_PROJECT_NAME' still present" >&2
+  cascade_fail=1
+fi
 if [ "$cascade_fail" -ne 0 ]; then
   echo "gitops-uninstall: FAILED post-cascade check - this should be unreachable given a passing Phase A" >&2
   exit 3

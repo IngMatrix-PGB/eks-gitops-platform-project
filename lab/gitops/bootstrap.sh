@@ -151,6 +151,10 @@ desired_fp="$(gitops_root_app_desired_fingerprint "$revision")"
 if gitops_root_app_exists; then
   live_fp="$(gitops_root_app_live_fingerprint)"
   if [ "$desired_fp" = "$live_fp" ]; then
+    if ! gitops_bootstrap_project_exists; then
+      echo "FAIL: root Application matches but its AppProject '$GITOPS_BOOTSTRAP_PROJECT_NAME' is missing - refusing to reconcile automatically" >&2
+      exit 1
+    fi
     echo "OK: root Application '$GITOPS_ROOT_APP_NAME' already matches exactly (revision ${revision}) - true no-op"
     exit 0
   fi
@@ -160,7 +164,8 @@ if gitops_root_app_exists; then
   exit 1
 fi
 
-echo "gitops-bootstrap: root Application absent - applying (revision ${revision}) ..."
+echo "gitops-bootstrap: root Application absent - applying its AppProject, then the root (revision ${revision}) ..."
+gitops_apply_bootstrap_project || exit 1
 pkubectl apply -f "$apply_file"
 
 live_fp="$(gitops_root_app_live_fingerprint)"
@@ -191,6 +196,7 @@ revision="${REVISION:-}"
 # Phase 6.4a (ADR-0024): the aws-eks root Application reads the public
 # HTTPS URL, so no Git credential is copied to AWS.
 eks_root_app_file="gitops/root-application-aws-eks.yaml"
+eks_project_file="gitops/bootstrap-project-aws-eks.yaml"
 eks_repo_url="https://github.com/${GITOPS_OWNER_REPO}.git"
 
 echo "gitops-bootstrap: profile=aws-eks (NOT VALIDATED AGAINST AWS until Phase 6.4b). Running the identity preflight; the root Application is applied only with EKS_SESSION_APPLY=1 (make eks-session-hub)."
@@ -213,8 +219,8 @@ fi
 # already identity-checked kubeconfig and context (ADR-0014).
 ekubectl() { KUBECONFIG="$eks_kubeconfig" "$KUBECTL_BIN" --kubeconfig "$eks_kubeconfig" --context "$eks_context" "$@"; }
 eks_app_get() { ekubectl -n argocd get application "$GITOPS_ROOT_APP_NAME" -o "jsonpath=$1" 2>/dev/null; }
-eks_desired="repoURL=${eks_repo_url}|targetRevision=${revision}|profile=aws-eks"
-eks_live() { printf 'repoURL=%s|targetRevision=%s|profile=%s' "$(eks_app_get '{.spec.source.repoURL}')" "$(eks_app_get '{.spec.source.targetRevision}')" "$(eks_app_get '{.spec.source.helm.parameters[?(@.name=="profile")].value}')"; }
+eks_desired="project=${GITOPS_BOOTSTRAP_PROJECT_NAME}|repoURL=${eks_repo_url}|targetRevision=${revision}|profile=aws-eks"
+eks_live() { printf 'project=%s|repoURL=%s|targetRevision=%s|profile=%s' "$(eks_app_get '{.spec.project}')" "$(eks_app_get '{.spec.source.repoURL}')" "$(eks_app_get '{.spec.source.targetRevision}')" "$(eks_app_get '{.spec.source.helm.parameters[?(@.name=="profile")].value}')"; }
 
 if ekubectl -n argocd get application "$GITOPS_ROOT_APP_NAME" >/dev/null 2>&1; then
   if [ "$(eks_live)" = "$eks_desired" ]; then
@@ -232,7 +238,9 @@ eks_apply_file=".local/eks-sandbox/root-application-aws-eks.${revision##*/}.yaml
 sed -e "s#targetRevision: ${GITOPS_DEFAULT_REVISION}#targetRevision: ${revision}#" \
     -e "s#value: ${GITOPS_DEFAULT_REVISION}#value: ${revision}#" \
     "$eks_root_app_file" > "$eks_apply_file"
-echo "gitops-bootstrap: applying $eks_root_app_file on the EKS hub (revision ${revision}) ..."
+echo "gitops-bootstrap: applying $eks_project_file, then $eks_root_app_file on the EKS hub (revision ${revision}) ..."
+ekubectl apply -f "$eks_project_file"
+ekubectl -n argocd get appproject "$GITOPS_BOOTSTRAP_PROJECT_NAME" >/dev/null 2>&1 || { echo "FAIL: AppProject '$GITOPS_BOOTSTRAP_PROJECT_NAME' absent on the EKS hub after apply" >&2; exit 1; }
 ekubectl apply -f "$eks_apply_file"
 if [ "$(eks_live)" != "$eks_desired" ]; then
   echo "FAIL: post-apply verification did not match ($(eks_live))" >&2
