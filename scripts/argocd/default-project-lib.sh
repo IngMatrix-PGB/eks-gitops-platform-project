@@ -1,4 +1,4 @@
-# shellcheck shell=sh
+#!/bin/sh
 
 # ADR-0027: Argo CD's `default` AppProject, locked down. Standalone (no
 # other library needed), so the offline check (lab/argocd/rbac-check.sh)
