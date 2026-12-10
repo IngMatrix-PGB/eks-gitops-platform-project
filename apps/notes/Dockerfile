@@ -20,7 +20,7 @@ RUN PYTHONPATH=/deps python -m unittest -q \
 # Shell-less, non-root (UID 65532 = the chart's runAsUser). Debian 13's
 # distroless Python (3.13): the Debian 12 one carried an unpatched 3.11.2
 # and about thirty fixable HIGH findings, which the scan gate refused.
-FROM gcr.io/distroless/python3-debian13:nonroot@sha256:72de1dda9d4c52c370e2ef2d93c28e3e1a8193c92058b7dfa42bace38a83d114
+FROM gcr.io/distroless/python3-debian13:nonroot@sha256:ea9e345788506e3b546f48ac256f461ab4c98bd08360878ae27fb1ec500304f0
 ARG VERSION=dev
 ARG REVISION=unknown
 LABEL org.opencontainers.image.source="https://github.com/IngMatrix-PGB/eks-gitops-platform-project" \
