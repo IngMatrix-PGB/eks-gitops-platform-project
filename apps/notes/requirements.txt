@@ -3,8 +3,9 @@
 # Installed with --require-hashes --no-deps --only-binary=:all: (all are
 # pure-Python wheels), so nothing outside this file can enter the image.
 # Versions were at least two weeks old when pinned (2026-11-18).
-pg8000==1.31.6 \
-    --hash=sha256:1ffe27af94fa5b37ce6885b98d591dc75562ff076859bf50ca7729af59345a80
+pg8000==1.31.8 \
+    --hash=sha256:15708af736c94f3949595b34001affb63b7e3b168ff933d019fbc4e0582dbad3 \
+    --hash=sha256:81835b63d39f84a4b8aa8b2f1ae512c25cbc167f9dc361daf9755f7fb8e66a21
 scramp==1.5.0 \
     --hash=sha256:8280608f568e81da9e9c9d69cac1331b836622d9b48bf5c5e400e16129c6d1fa
 asn1crypto==1.5.1 \
